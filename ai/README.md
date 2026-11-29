@@ -156,6 +156,50 @@ Averaging ignores word order and cannot reliably handle negation. Similarity is 
 confidence: even a recognized query can return irrelevant spots. Pretrained knowledge
 comes from news text and is not tailored to tourism or these relevance labels.
 
+## Itinerary
+
+The AI service exposes `POST /itinerary` for spot-only, same-day plans. Send
+`start` and `end` in 24-hour `HH:MM` local time, an optional array of interest
+tags, and candidate spots with unique IDs. For example:
+
+```json
+{
+  "start": "12:00",
+  "end": "17:00",
+  "interests": ["history"],
+  "spots": [
+    {
+      "id": "museum",
+      "title": "Local museum",
+      "tags": ["arts-and-culture"],
+      "lat": 35.38,
+      "lng": -94.40,
+      "availability": [{"start": "13:00", "end": "17:00"}]
+    }
+  ]
+}
+```
+
+Resolve optional availability windows for the chosen local date before calling.
+An empty array means closed. Omitted availability allows scheduling with
+`hoursVerified: false`. Visit duration comes from the first tag with a
+configured estimate and defaults to 60 minutes. Inter-stop travel uses straight-line distance multiplied by 1.3,
+an assumed driving speed of 30 km/h, and a five-minute buffer. Spots without
+usable coordinates can only be scheduled as a standalone visit. The plan
+starts at the first venue and ends at the last one.
+
+The response contains `source` (`ai` or `rules`) and `stops`. Each stop
+contains the original `spot`, display-ready `time` and `endTime`, a
+`reason`, `travelMinutes` from the previous stop, and `hoursVerified`.
+The number of stops depends on what fits. The planner tries several starting
+spots and prioritizes interest matches and shorter travel. Ollama can
+influence the ranking and reasons when interests are supplied. The scheduler
+uses tag-based ranking when the model request times out, fails, or returns
+invalid picks.
+
+Run the offline checks with `python -m unittest discover -s ai -p test_itinerary.py`
+from the repository root.
+
 ## Sources
 
 - [Gensim Word2Vec model catalog](https://github.com/piskvorky/gensim-data):
