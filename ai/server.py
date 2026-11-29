@@ -3,6 +3,7 @@ import os
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from experiment import load_word_vectors, search
+from itinerary import generate_itinerary
 from themes import generate_themes
 
 
@@ -52,8 +53,20 @@ class RankHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
-        if self.path not in ("/rank", "/tags", "/recommend", "/themes"):
+        if self.path not in ("/rank", "/tags", "/recommend", "/themes", "/itinerary"):
             self.send_json(404, {"error": "Route not found"})
+            return
+
+        if self.path == "/itinerary":
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+                if length <= 0:
+                    raise ValueError("A JSON request body is required")
+                result = generate_itinerary(json.loads(self.rfile.read(length)))
+            except ValueError as error:
+                self.send_json(400, {"error": str(error)})
+                return
+            self.send_json(200, result)
             return
 
         if self.path == "/themes":
