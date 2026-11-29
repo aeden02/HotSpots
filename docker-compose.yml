@@ -21,6 +21,10 @@ services:
     build: ./ai
     ports:
       - "8000:8000"
+    environment:
+      - OLLAMA_URL=http://ollama:11434
+    depends_on:
+      - ollama
     volumes:
       # Word2Vec model (~1.7 GB) is downloaded on first start and kept here.
       - ai-models:/app/models
