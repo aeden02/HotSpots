@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react' 
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { bookmarkSpot, getSpot, unbookmarkSpot } from '../api/API'
 import { tagLabel } from '../utils/tags'
 
@@ -34,8 +34,10 @@ export default function SpotDetailModal({ user, setUser }){
     })
     return () => { ignore = true }}, [spotId, reloadKey])
 
+    const { search } = useLocation() 
+
     function close(){
-        navigate('..')
+        navigate(`..${search}`)
     }
 
     function retry(){
@@ -136,7 +138,14 @@ export default function SpotDetailModal({ user, setUser }){
                         {spot.tags?.length > 0 && (
                             <ul className="tags">
                                 {spot.tags.map((tag) => (
-                                    <li key={tag}>{tagLabel(tag)}</li>
+                                    <li key={tag}>
+                                    <Link to={`/cities/${encodeURIComponent(spot.city)}?tag=${encodeURIComponent(tag)}`}
+                                    className="text-inherit no-underline"
+                                    title={`See more ${tagLabel(tag)} spots`}
+                                    >
+                                        {tagLabel(tag)}
+                                    </Link>
+                                    </li>
                                 ))}
                             </ul>
                         )}

@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Link, Outlet, useParams } from 'react-router'
+import { Link, Outlet, useParams, useSearchParams } from 'react-router'
 import { getSpotsByCity, rankSpots } from '../api/API'
 import SpotCard from '../components/SpotCard'
 import { TAGS } from '../utils/tags'
+
+//spots per page
+const PAGE_SIZE = 12
 
 
 //keyword search: fallback
@@ -20,7 +23,9 @@ export default function SpotListPage() {
    const [results, setResults] = useState(null)
    const [searchNote, setSearchNote] = useState('') 
    const [searching, setSearching] = useState(false)
-   const [pickedTags, setPickedTags] = useState([])
+   const [searchParams, setSearchParams] = useSearchParams()
+   const pickedTags = searchParams.getAll('tag')
+   const page = Number(searchParams.get('page')) || 1 
 
     useEffect(() => {
         let ignore = false 
@@ -52,6 +57,7 @@ export default function SpotListPage() {
             }
             setSearching(true)
             setSearchNote('')
+            if (page > 1) goToPage(1) 
             try{
                 setResults(await rankSpots({ query: text, city }))
             } catch (err){
@@ -70,12 +76,20 @@ export default function SpotListPage() {
             setQuery('')
             setResults(null)
             setSearchNote('')
+            if (page > 1) goToPage(1)
         }
 
         function toggleTag(tag){
-            setPickedTags((current) => 
-                    current.includes(tag) ? current.filter((t) => t !== tag) : [...current, tag]
-            )
+            const next = pickedTags.includes(tag) ? pickedTags.filter((t) => t !== tag) : [...pickedTags, tag]
+            setSearchParams({ tag: next })
+        }
+
+        function goToPage(number){
+            const params = new URLSearchParams(searchParams)
+            if (number > 1) params.set('page', number)
+            else params.delete('page') //page 1 needs nothing in url
+            setSearchParams(params)
+            window.scrollTo({ top: 0, behavior: 'smooth' })
         }
 
         if (status === 'loading'){
@@ -98,6 +112,10 @@ export default function SpotListPage() {
         const shown = (results ?? spots).filter((spot) =>
                 pickedTags.length === 0 || spot.tags?.some((tag) => pickedTags.includes(tag))
         )
+
+        const pageCount = Math.max(1, Math.ceil(shown.length / PAGE_SIZE))
+        const currentPage = Math.min(Math.max(page, 1), pageCount)
+        const pageSpots = shown.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
 
         return (
             <section>
@@ -158,10 +176,22 @@ export default function SpotListPage() {
                     <p className="status">No spots match your search.</p>
                 ) : (
                     <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                        {shown.map((spot)=> (
+                        {pageSpots.map((spot)=> (
                             <SpotCard key={spot.id} spot={spot} />
                     ))}
                     </div>
+                )}
+
+                {pageCount > 1 && (
+                    <nav aria-label="Pages" className="mt-8 flex items-center justify-center gap-4">
+                        <button type="button" onClick={() => goToPage(currentPage - 1)} disabled={currentPage === 1}>
+                            Prev
+                        </button>
+                        <span className="text-sm text-text-muted">Page {currentPage} of {pageCount}</span>
+                        <button type ="button" onClick={() => goToPage(currentPage + 1)} disabled={currentPage === pageCount}>
+                            Next
+                        </button>
+                    </nav>
                 )}
 
                 <Outlet />

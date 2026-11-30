@@ -1,11 +1,12 @@
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { tagLabel } from '../utils/tags'
 import SpotImage from './SpotImage'
 
 export default function SpotCard({ spot }){
+    const { search } = useLocation()
     return(
               <Link
-            to={`/cities/${encodeURIComponent(spot.city)}/spots/${spot.id}`}
+            to={`/cities/${encodeURIComponent(spot.city)}/spots/${spot.id}${search}`}
             className="block overflow-hidden rounded-xl bg-white text-inherit no-underline shadow-sm ring-1 ring-black/5 transition hover:-translate-y-0.5 hover:shadow-md"
         >
            <SpotImage spot={spot} className="h-40 w-full" />

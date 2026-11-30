@@ -241,6 +241,14 @@
     color: var(--color-text-muted);
     }
 
+    .tags a {
+    display: block;
+    padding: 0.1rem 0.6rem;
+    border-radius: 999px;
+    }
+
+    .tags a hover { background: var(--color-primary-tint); }
+
     /* ===== Spot details modal ===== */
     .modal {
       @apply m-auto w-[calc(100%-2rem)] max-w-xl rounded-2xl border-0 p-0 shadow-2xl;
