@@ -84,7 +84,7 @@ nvm use 22
 ```bash
    cp .env.example .env
 ```
-   (In Windows PowerShell, `cp` works too.) Never commit `.env`.
+   (In Windows PowerShell, `cp` works too.) Never commit `.env`. The default settings use the local database started by Docker. Team members who use the shared MongoDB Atlas database put its address in `MONGODB_URI` in their own `.env`
 3. **Start everything** (make sure Rancher Desktop is running first):
 ```bash
    docker compose up --build
@@ -235,6 +235,9 @@ The AI model didn't answer within its time limit, which is common on a laptop wi
 
 **The `ai` container stops by itself**
 It probably ran out of memory. Give the virtual machine more (Rancher Desktop: **Preferences → Virtual Machine**, 8 GB if you can), then run `docker compose up -d ai`.
+
+**The app shows old or different data than expected**
+Check `MONGODB_URI` in your `.env`. `mongodb://mongo:27017` is the local database. Anything else (like a `mongodb+srv://` address) is a different, possibly shared, database. `docker compose down -v` only resets the local one.
 
 ---
  
