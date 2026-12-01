@@ -36,8 +36,10 @@ export default function SpotDetailModal({ user, setUser }){
     })
     return () => { ignore = true }}, [spotId, reloadKey])
 
+    
+
     function close(){
-        navigate('..')
+        navigate(`..${location.search}`)
     }
 
     function retry(){
@@ -139,7 +141,14 @@ export default function SpotDetailModal({ user, setUser }){
                         {spot.tags?.length > 0 && (
                             <ul className="tags">
                                 {spot.tags.map((tag) => (
-                                    <li key={tag}>{tagLabel(tag)}</li>
+                                    <li key={tag}>
+                                    <Link to={`/cities/${encodeURIComponent(spot.city)}?tag=${encodeURIComponent(tag)}`}
+                                    className="text-inherit no-underline"
+                                    title={`See more ${tagLabel(tag)} spots`}
+                                    >
+                                        {tagLabel(tag)}
+                                    </Link>
+                                    </li>
                                 ))}
                             </ul>
                         )}
