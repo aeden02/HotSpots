@@ -79,6 +79,46 @@ module.exports = (db) => {
         res.status(201).json({ message: 'Review added.', review: reviewEntry });
     });
 
+    router.post('/addEvent', async (req, res) => {
+        if (!req.session.userId) return res.status(401).json({ error: 'Not logged in.' });
+        const { slug, title, description } = req.body ?? {};
+        if (typeof slug !== 'string' || !slug.trim()) return res.status(400).json({ error: 'Spot slug is required.' });
+        if (typeof title !== 'string' || !title.trim()) return res.status(400).json({ error: 'Event title is required.' });
+        if (description !== undefined && typeof description !== 'string') return res.status(400).json({ error: 'Description must be a string.' });
+        const event = { _id: new ObjectId(), title: title.trim(), description: description?.trim() ?? '', createdBy: new ObjectId(req.session.userId), createdAt: new Date() };
+        const { matchedCount } = await db.collection('spots').updateOne({ id: slug }, { $push: { events: event } });
+        if (!matchedCount) return res.status(404).json({ error: 'Spot not found.' });
+        res.status(201).json({ message: 'Event added.', event: { ...event, slug } });
+    });
+
+    // The event's creator or the spot's creator can delete it.
+    router.delete('/deleteEvent/:slug/:eventId', async (req, res) => {
+        if (!req.session.userId) return res.status(401).json({ error: 'Not logged in.' });
+        if (!ObjectId.isValid(req.params.eventId)) return res.status(404).json({ error: 'Event not found.' });
+        const eventId = new ObjectId(req.params.eventId);
+        const spot = await db.collection('spots').findOne({ id: req.params.slug }, { projection: { createdBy: 1, events: { $elemMatch: { _id: eventId } } } });
+        if (!spot) return res.status(404).json({ error: 'Spot not found.' });
+        const event = spot.events?.[0];
+        if (!event) return res.status(404).json({ error: 'Event not found.' });
+        const userId = req.session.userId;
+        if (event.createdBy?.toString() !== userId && spot.createdBy?.toString() !== userId) {
+            return res.status(403).json({ error: 'You can only delete events you created or events on spots you posted.' });
+        }
+        await db.collection('spots').updateOne({ _id: spot._id }, { $pull: { events: { _id: eventId } } });
+        res.json({ message: 'Event deleted.' });
+    });
+
+    // One aggregation on the server: skip spots without events, unwind, and tag each event with its spot slug.
+    router.get('/getAllEvents', async (req, res) => {
+        const events = await db.collection('spots').aggregate([
+            { $match: { 'events.0': { $exists: true } } },
+            { $project: { _id: 0, id: 1, events: 1 } },
+            { $unwind: '$events' },
+            { $replaceRoot: { newRoot: { $mergeObjects: ['$events', { slug: '$id' }] } } },
+        ]).toArray();
+        res.json(events);
+    });
+
     router.get('/getSpotsByCity/:city', async (req, res) => {
         const spots = await db.collection('spots').find({ city: req.params.city }).toArray();
         res.json(spots);

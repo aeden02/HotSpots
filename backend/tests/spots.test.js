@@ -436,6 +436,139 @@ describe('spots routes', () => {
         });
     });
 
+    describe('events', () => {
+        let owner;
+        let ownerAgent;
+
+        beforeEach(async () => {
+            owner = await insertUser(ctx.db);
+            ownerAgent = await loginAs(ctx.app, owner);
+            await ctx.db.collection('spots').insertMany([
+                makeSpot({ id: 'mine', createdBy: owner._id }),
+                makeSpot({ id: 'osm', createdBy: null }),
+            ]);
+        });
+
+        const eventsOf = async (id) => (await ctx.db.collection('spots').findOne({ id })).events;
+        const otherUser = () => insertUser(ctx.db, { username: 'bob', email: 'bob@example.com' });
+        const addEvent = (agent, body) => agent.post('/api/v1/spots/addEvent').send(body);
+
+        describe('POST /spots/addEvent', () => {
+            test('adds an event to the spot and returns it with the slug', async () => {
+                const res = await addEvent(ownerAgent, { slug: 'osm', title: ' Trivia Night ', description: ' Every Tuesday ' });
+                expect(res.status).toBe(201);
+                expect(res.body.event).toMatchObject({ slug: 'osm', title: 'Trivia Night', description: 'Every Tuesday', createdBy: owner._id.toString() });
+                expect(res.body.event._id).toEqual(expect.any(String));
+
+                const events = await eventsOf('osm');
+                expect(events).toHaveLength(1);
+                expect(events[0]).toMatchObject({ title: 'Trivia Night', description: 'Every Tuesday', createdBy: owner._id });
+                expect(events[0]._id.toString()).toBe(res.body.event._id);
+            });
+
+            test('defaults description to an empty string', async () => {
+                await addEvent(ownerAgent, { slug: 'osm', title: 'Concert' });
+                expect((await eventsOf('osm'))[0].description).toBe('');
+            });
+
+            test('works on spots missing the events field', async () => {
+                await ctx.db.collection('spots').updateOne({ id: 'osm' }, { $unset: { events: '' } });
+                const res = await addEvent(ownerAgent, { slug: 'osm', title: 'Concert' });
+                expect(res.status).toBe(201);
+                expect(await eventsOf('osm')).toHaveLength(1);
+            });
+
+            test('returns 401 when not logged in', async () => {
+                const res = await addEvent(request(ctx.app), { slug: 'osm', title: 'Concert' });
+                expect(res.status).toBe(401);
+            });
+
+            test('returns 404 for an unknown spot', async () => {
+                const res = await addEvent(ownerAgent, { slug: 'missing', title: 'Concert' });
+                expect(res.status).toBe(404);
+            });
+
+            test.each([
+                ['no slug', { title: 'Concert' }],
+                ['no title', { slug: 'osm' }],
+                ['blank title', { slug: 'osm', title: '  ' }],
+                ['non-string description', { slug: 'osm', title: 'Concert', description: 5 }],
+            ])('returns 400 for %s', async (_, body) => {
+                const res = await addEvent(ownerAgent, body);
+                expect(res.status).toBe(400);
+                expect(await eventsOf('osm')).toEqual([]);
+            });
+        });
+
+        describe('DELETE /spots/deleteEvent/:slug/:eventId', () => {
+            const del = (agent, slug, eventId) => agent.delete(`/api/v1/spots/deleteEvent/${slug}/${eventId}`);
+
+            test('lets the event creator delete it, leaving other events alone', async () => {
+                const first = (await addEvent(ownerAgent, { slug: 'osm', title: 'One' })).body.event;
+                await addEvent(ownerAgent, { slug: 'osm', title: 'Two' });
+                const res = await del(ownerAgent, 'osm', first._id);
+                expect(res.status).toBe(200);
+                expect(res.body).toEqual({ message: 'Event deleted.' });
+                expect((await eventsOf('osm')).map(e => e.title)).toEqual(['Two']);
+            });
+
+            test('lets the spot creator delete someone else\'s event on their spot', async () => {
+                const guestAgent = await loginAs(ctx.app, await otherUser());
+                const event = (await addEvent(guestAgent, { slug: 'mine', title: 'Guest event' })).body.event;
+                expect((await del(ownerAgent, 'mine', event._id)).status).toBe(200);
+                expect(await eventsOf('mine')).toEqual([]);
+            });
+
+            test('returns 403 for someone who created neither the event nor the spot', async () => {
+                const event = (await addEvent(ownerAgent, { slug: 'osm', title: 'Mine' })).body.event;
+                const intruder = await loginAs(ctx.app, await otherUser());
+                expect((await del(intruder, 'osm', event._id)).status).toBe(403);
+                expect(await eventsOf('osm')).toHaveLength(1);
+            });
+
+            test('returns 401 when not logged in', async () => {
+                const event = (await addEvent(ownerAgent, { slug: 'osm', title: 'Mine' })).body.event;
+                expect((await del(request(ctx.app), 'osm', event._id)).status).toBe(401);
+            });
+
+            test('returns 404 for an unknown spot, unknown event or invalid id', async () => {
+                const event = (await addEvent(ownerAgent, { slug: 'osm', title: 'Mine' })).body.event;
+                expect((await del(ownerAgent, 'missing', event._id)).status).toBe(404);
+                expect((await del(ownerAgent, 'mine', event._id)).status).toBe(404); // event is on a different spot
+                expect((await del(ownerAgent, 'osm', new ObjectId().toString())).status).toBe(404);
+                expect((await del(ownerAgent, 'osm', 'not-an-id')).status).toBe(404);
+                expect(await eventsOf('osm')).toHaveLength(1);
+            });
+        });
+
+        describe('GET /spots/getAllEvents', () => {
+            test('returns every event from every spot, each with its spot slug', async () => {
+                await addEvent(ownerAgent, { slug: 'mine', title: 'A', description: 'a' });
+                await addEvent(ownerAgent, { slug: 'mine', title: 'B' });
+                await addEvent(ownerAgent, { slug: 'osm', title: 'C' });
+                await ctx.db.collection('spots').insertOne(makeSpot({ id: 'old', city: 'Tulsa, OK', events: undefined }));
+
+                const res = await request(ctx.app).get('/api/v1/spots/getAllEvents');
+                expect(res.status).toBe(200);
+                expect(res.body.map(e => [e.slug, e.title]).sort()).toEqual([['mine', 'A'], ['mine', 'B'], ['osm', 'C']]);
+                expect(res.body.find(e => e.title === 'A')).toMatchObject({ description: 'a', createdBy: owner._id.toString(), _id: expect.any(String) });
+                expect(res.body[0]).not.toHaveProperty('id');
+            });
+
+            test('returns an empty array when there are no events', async () => {
+                const res = await request(ctx.app).get('/api/v1/spots/getAllEvents');
+                expect(res.status).toBe(200);
+                expect(res.body).toEqual([]);
+            });
+
+            test('a deleted event no longer shows up', async () => {
+                const event = (await addEvent(ownerAgent, { slug: 'osm', title: 'Gone' })).body.event;
+                await ownerAgent.delete(`/api/v1/spots/deleteEvent/osm/${event._id}`);
+                expect((await request(ctx.app).get('/api/v1/spots/getAllEvents')).body).toEqual([]);
+            });
+        });
+    });
+
     describe('GET /spots/getCities', () => {
         test('returns every city', async () => {
             await ctx.db.collection('cities').insertMany([{ name: 'A', spots: [] }, { name: 'B', spots: [] }]);
