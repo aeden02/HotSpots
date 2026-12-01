@@ -2,7 +2,7 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { test, expect, vi, beforeEach } from 'vitest'
 import HomePage from './HomePage'
-import { generateThemes } from '../api/API'
+import { generateThemes, getRecommendedForYou } from '../api/API'
 
 // Fake API: one city with three spots, and the AI makes two themes unless a test says otherwise.
 vi.mock('../api/API', () => ({
@@ -19,6 +19,7 @@ vi.mock('../api/API', () => ({
       { name: 'Fresh Air', description: 'Get outside.', spotIds: ['park'] },
     ],
   })),
+  getRecommendedForYou: vi.fn(async () => []), 
 }))
 
 // Leaflet can't draw a real map in the test browser, so stand in fake map that says how many pins it got.
@@ -39,8 +40,8 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
-function renderHome() {
-  render(<MemoryRouter><HomePage /></MemoryRouter>)
+function renderHome(user) {
+  render(<MemoryRouter><HomePage user={ user } /></MemoryRouter>)
 }
 
 test('shows the themes the AI made for the city', async () => {
@@ -96,4 +97,34 @@ test('hovering a pin highlights its spot in the list and scrolls to it', async (
   expect(screen.getByText('Corner Cafe').closest('a').className).toContain('ring-primary')
   expect(screen.getByText('History Museum').closest('a').className).not.toContain('ring-primary')
   expect(Element.prototype.scrollIntoView).toHaveBeenCalled()
+})
+
+const member =  { username: 'demo', city: 'Fort Smith' }
+
+test('a signed-in user sees spots recommended for them', async () => {
+  getRecommendedForYou.mockResolvedValueOnce([
+    { id: 'trail', title: 'Riverfront Trail', city: 'Fort Smith', tags: ['outdoors'] },
+  ])
+  renderHome(member)
+
+  expect(await screen.findByText('Recommended for you')).toBeTruthy()
+  expect(screen.getByText('Riverfront Trail').closest('a').getAttribute('href'))
+    .toBe('/cities/Fort%20Smith/spots/trail')
+})
+
+
+test('a new user with no history sees a hint instead', async () => {
+  renderHome(member) // the fake API returns [] by default
+
+  expect(await screen.findByText(/Bookmark or open a few spots/)).toBeTruthy()
+  expect(screen.queryByText('Recommended for you')).toBeNull()
+})
+
+
+test('visitors do not get recommendations', async () => {
+  renderHome()
+  await screen.findByText('Corner Cafe') // wait for the page to load
+
+  expect(screen.queryByText('Recommended for you')).toBeNull()
+  expect(getRecommendedForYou).not.toHaveBeenCalled()
 })
