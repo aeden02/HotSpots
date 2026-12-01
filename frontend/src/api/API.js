@@ -42,6 +42,8 @@ export const filterByTags = ({ city, tags = [] }) => data(api.post('/filter/tags
 export const rankSpots = ({ query, city }) => data(api.post(`/rank/rank`, { query, city }));
 export const generateSpotTags = ({ title, description }) => data(api.post('/ai/tags', { title, description }));
 export const generateThemes = (city) => data(api.post('/ai/themes', { city }));
+export const getSimilarSpots = (slug) => data(api.get(`/recommend/similar/${enc(slug)}`));
+export const getRecommendedForYou = () => data(api.get('/recommend/forYou'));
 
 //AI itinerary Gives up after 15 seconds so the page can fall back. 
 export const buildItinerary = ({ city, date, start, end, interests }) =>

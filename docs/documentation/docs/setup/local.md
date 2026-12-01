@@ -1,29 +1,26 @@
 # Run locally
 
-!!! warning "Draft"
-    This page is a skeleton. Fill in the real commands for Hotspots.
+## Clone
 
-## Prerequisites
-
-- List required runtimes, databases and accounts here.
+```bash
+git clone https://github.com/aeden02/HotSpots.git
+cd HotSpots
+```
 
 ## Install
 
 ```bash
-git clone <repo-url>
-cd hotspots
+npm i
 ```
-
-## Configure
-
-Copy the example environment file and fill in your values. See [Configuration](configuration.md).
 
 ## Start
 
 ```bash
-# start command
+docker compose up --build
 ```
 
-## Verify
+## Test
 
-Describe how to confirm the app is running.
+```bash
+cd backend && npm test
+```

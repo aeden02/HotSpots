@@ -52,6 +52,18 @@ nav:
       - Overview: ai/index.md
   - API:
       - Overview: api/index.md
+      - Ping: api/ping.md
+      - Users: api/users.md
+      - Spots: api/spots.md
+      - Filter: api/filter.md
+      - Bookmark: api/bookmark.md
+      - Report: api/report.md
+      - AI-powered:
+          - How the AI features work: api/how-ai-works.md
+          - Rank (AI search): api/rank.md
+          - AI (tags & themes): api/ai.md
+          - Itinerary: api/itinerary.md
+          - Recommend: api/recommend.md
 
 extra:
   generator: false
