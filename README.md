@@ -101,7 +101,12 @@ nvm use 22
    docker compose exec backend node tools/seed.js
 ```
    This creates the city, two demo accounts, and about 20 spots imported from OpenStreetMap. It's safe to run again; it skips anything that already exists. If it ends with `Request to … failed: 504`, the free OpenStreetMap servers are busy: run the same command again in a few minutes.
-   <!-- TODO (Christian): replace with the OpenStreetMap import command. -->
+
+   Other cities are imported automatically: when someone signs up with a city that isn't in the database yet, the backend fetches its spots from OpenStreetMap in the background. To preview a city's spots without saving anything:
+   ```bash
+      docker compose exec backend node tools/osmSpots.js "Van Buren, AR" 5
+   ```
+   
 6. **Open the app:** http://localhost:5173 and sign in with a [demo account](#demo-accounts).
 
 ### Demo accounts
