@@ -36,10 +36,10 @@ export default function SpotDetailModal({ user, setUser }){
     })
     return () => { ignore = true }}, [spotId, reloadKey])
 
-    const { search } = useLocation() 
+    
 
     function close(){
-        navigate(`..${search}`)
+        navigate(`..${location.search}`)
     }
 
     function retry(){
