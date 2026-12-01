@@ -20,8 +20,7 @@ class ThemeTests(unittest.TestCase):
         model_themes = [
             {"name": name, "description": "A short outing.", "spotIds": ids}
             for name, ids in zip(names, [
-                ["cafe", "made-up", "cafe"], ["park"], ["library", "cafe"],
-                ["library"], ["park", "cafe"],
+                [1, 99, 1], [2], [3, 1], [3], [2, 1],
             ])
         ]
         urlopen.return_value = io.BytesIO(json.dumps({
@@ -37,7 +36,10 @@ class ThemeTests(unittest.TestCase):
         body = json.loads(request.data)
         self.assertFalse(body["stream"])
         self.assertEqual(body["format"]["properties"]["themes"]["minItems"], 5)
-        self.assertEqual(json.loads(body["messages"][1]["content"]), self.spots)
+        self.assertEqual(json.loads(body["messages"][1]["content"]), [
+            dict(number=number, **{key: value for key, value in spot.items() if key != "id"})
+            for number, spot in enumerate(self.spots, start=1)
+        ])
 
     @patch("themes.request_themes", side_effect=TimeoutError)
     def test_timeout_groups_by_tags_and_keeps_untagged_spots(self, request_themes):
@@ -52,8 +54,8 @@ class ThemeTests(unittest.TestCase):
         request_themes.return_value = {"themes": [
             {"name": name, "description": "Take a break.", "spotIds": ids}
             for name, ids in [
-                ("Coffee", ["cafe"]), (" coffee ", ["cafe"]), ("Walk", ["park"]),
-                ("Read", ["library"]), ("Invented", ["unknown"]),
+                ("Coffee", [1]), (" coffee ", [1]), ("Walk", [2]),
+                ("Read", [3]), ("Invented", [99]),
             ]
         ]}
         self.assertEqual(generate_themes(self.spots)["source"], "tags")
