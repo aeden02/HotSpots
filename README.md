@@ -1,7 +1,12 @@
 # HotSpots
  
-HotSpots helps visitors to Fort Smith find locally recommended places that paid listings miss, and gives locals an easy way to add them. Visitors can browse spots by city and category, open spot details, and describe what they're looking for to get AI-ranked results.
- 
+HotSpots helps visitors to Fort Smith find locally recommended places that paid listings miss, and gives locals an easy way to add them. 
+
+- **Explore** a city's spots on a map and in a list, filter by AI-generated tags, and browse AI-made themes like "Date night".
+- **Search** by describing what you want ("quiet place to study") and get AI-ranked results, with keyword search as a fallback. 
+- **Plan a day:** pick your hours and interests and get a schedule of stops with drive times. 
+- **Contribute** (members): submit spots (Tagged automatically, with a duplicate check), bookmark spots, and edit or delete your own posts. 
+
 **Team 4, CS 40003 Software Engineering, University of Arkansas – Fort Smith, Fall 2026**
  
 | Member | Responsibilities |
@@ -87,15 +92,27 @@ nvm use 22
    The first run downloads several GB of images and can take a few minutes.
 4. **Download the AI model** (first time only; it's saved between restarts). In a second terminal:
 ```bash
-   docker compose exec ollama ollama pull <MODEL-NAME>
+   docker compose exec ollama ollama pull qwen2.5:3b
 ```
-   <!-- TODO (Thien): replace <MODEL-NAME> with the chosen model(s). -->
+   The AI service also downloads a word model (about 1.7 GB) the first time it starts. Until that finishes, AI search and tagging aren't available; the rest of the app works. Watch its progress with `docker compose logs -f ai`.
+
 5. **Load the Fort Smith data** (first time only):
 ```bash
-   <IMPORT-COMMAND>
+   docker compose exec backend node tools/seed.js
 ```
+   This creates the city, two demo accounts, and about 20 spots imported from OpenStreetMap. It's safe to run again; it skips anything that already exists. If it ends with `Request to … failed: 504`, the free OpenStreetMap servers are busy: run the same command again in a few minutes.
    <!-- TODO (Christian): replace with the OpenStreetMap import command. -->
-6. **Open the app:** http://localhost:5173
+6. **Open the app:** http://localhost:5173 and sign in with a [demo account](#demo-accounts).
+
+### Demo accounts
+
+| Role | Email | Password | 
+|---|---|---|
+| Member | `demo@hotspots.test` | `HotSpots2026!` | 
+| Admin | `admin@hotspots.test` | `HotSpots2026!` | 
+
+These are local test accounts created by the seed script. To use a different password, set `DEMO_PASSWORD` in `.env` before running it.
+
 ### Services
  
 | Service | URL | Purpose |
@@ -104,6 +121,7 @@ nvm use 22
 | Backend | http://localhost:4000 | Express API |
 | MongoDB | localhost:27017 | Database |
 | Ollama | http://localhost:11434 | Local AI models |
+| AI service | http://localhost:8000 | Search rankings, tags, themes, and itineraries | 
  
 ### Stop
  
@@ -136,7 +154,7 @@ cd frontend
 npm install
 npm run dev
 ```
-API calls to `/api/...` are forwarded to the backend at `http://localhost:4000` (set in `frontend/vite.config.js`).
+API calls to `/api/...` are forwarded to the backend at `http://localhost:4000` (set in `frontend/vite.config.js`). If the Docker frontend is also running, it's using port 5173, so Vite picks the next free port (like 5174). Open the address `npm run dev` prints.
  
 ### Tests and checks
  
@@ -146,10 +164,19 @@ npm run lint    # check code style and common mistakes
 npm run build   # make sure the app builds
 npm test        # run tests
 ```
-<!-- TODO (Christian): add backend test commands. -->
- 
+From `backend/`:
+```bash
+npm install
+npm test
+npm run test:integration 
+``` 
 CI runs these automatically on every push and pull request (see `.github/workflows/ci.yml`), and also checks that the Docker images build.
  
+### AI evaluation
+
+The AI feature is evaluated against a keyword (TF-IDF) baseline. [ai/README.md](ai/README.md) explains how to reproduce it (`python experiment.py run`), and [ai/RESULTS.md](ai/RESULTS.md) has the current results.
+
+
 ---
  
 ## Project structure
@@ -158,6 +185,9 @@ CI runs these automatically on every push and pull request (see `.github/workflo
 .
 ├── frontend/            React app (Vite)
 ├── backend/             Express API
+│   └── tools/           Seed script, OpenStreetMap import, address lookup
+├── ai/                  AI service (Python): search, tags, themes, itineraries, evaluation
+├── docs/                Documentation site  
 ├── .github/workflows/   CI configuration
 ├── docker-compose.yml   Starts all services
 ├── .env.example         Settings template (copy to .env)
@@ -193,6 +223,19 @@ memory=8GB
 ```
 Use about half your computer's RAM, then run `wsl --shutdown` and restart Rancher Desktop.
  
+
+**The City dropdown on sign up is empty, or there are no spots** 
+The database hasn't been set up yet. Run step 5 (`docker compose exec backend node tools/seed.js`).
+
+**AI search says it's unavailable right after starting** 
+The AI service is still downloading its word model (about 1.7 GB) on first start. Check with `docker compose logs -f ai`; it's ready when the download finishes. Keyword search works in the meantime.
+
+**The planner says "Stops picked by matching your interests to spot tags"**
+The AI model didn't answer within its time limit, which is common on a laptop without a graphics card, so a tag-based plan was used instead. The first request after starting can take about 30 seconds while the model loads; try again once it's warm.
+
+**The `ai` container stops by itself**
+It probably ran out of memory. Give the virtual machine more (Rancher Desktop: **Preferences → Virtual Machine**, 8 GB if you can), then run `docker compose up -d ai`.
+
 ---
  
 ## Data attribution
