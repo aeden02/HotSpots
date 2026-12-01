@@ -4,6 +4,7 @@ import { test, expect, vi } from 'vitest'
 import SpotListPage from './SpotListPage'
 import SpotDetailModal from '../components/SpotDetailModal'
 
+
 // Stub the real API so tests don't need a running backend.
 vi.mock('../api/API', () => {
     const spots = [
@@ -16,6 +17,7 @@ vi.mock('../api/API', () => {
             if (!spot) throw Object.assign(new Error('Not found'), { response: { status: 404 } })
             return spot
         }),
+        getSimilarSpots: vi.fn(async () => []),
     }
 })
 

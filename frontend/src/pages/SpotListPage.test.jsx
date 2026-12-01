@@ -3,6 +3,7 @@ import { MemoryRouter, Routes, Route } from 'react-router'
 import { test, expect, vi } from 'vitest'
 import SpotListPage from './SpotListPage'
 import SpotDetailModal from '../components/SpotDetailModal'
+import { getSimilarSpots } from '../api/API'
 
 // Fake API: 15 spots, so there are 2 pages. Spots 1-5 are history, 6-15 are outdoors.
 vi.mock('../api/API', () => {
@@ -13,6 +14,7 @@ vi.mock('../api/API', () => {
   return {
     getSpotsByCity: vi.fn(async () => spots),
     getSpot: vi.fn(async (slug) => spots.find((s) => s.id === slug)),
+    getSimilarSpots: vi.fn(async () => []), 
   }
 })
 
@@ -70,4 +72,24 @@ test("clicking a tag in a spot's pop-up opens the listings filtered by that tag"
 
   expect(screen.getByRole('button', { name: 'History' }).getAttribute('aria-pressed')).toBe('true')
   expect(screen.queryByText('Spot 6')).toBeNull()
+})
+
+test('the pop-up shows similar spots from the AI', async () => {
+  getSimilarSpots.mockResolvedValueOnce([
+    { id: 'riverfront-trail', title: 'Riverfront Trail', city: 'Fort Smith', tags: ['outdoors'] },
+  ])
+  renderAt('/cities/Fort%20Smith/spots/spot-1')
+
+  expect(await screen.findByText('Similar spots')).toBeTruthy()
+  expect(screen.getByText('Riverfront Trail')).toBeTruthy()
+  expect(getSimilarSpots).toHaveBeenCalledWith('spot-1')
+})
+
+
+test('the pop-up hides similar spots when the AI is down', async () => {
+  getSimilarSpots.mockRejectedValueOnce({ response: { status: 503 } })
+  renderAt('/cities/Fort%20Smith/spots/spot-1')
+
+  await screen.findByRole('link', { name: 'History' }) // wait for the pop-up to load
+  expect(screen.queryByText('Similar spots')).toBeNull()
 })
