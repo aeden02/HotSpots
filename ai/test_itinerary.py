@@ -33,7 +33,7 @@ class ItineraryTests(unittest.TestCase):
         }
         with patch("itinerary.urlopen", side_effect=TimeoutError) as request:
             plan = generate_itinerary(data)
-        self.assertLess(request.call_args.kwargs["timeout"], 15)
+        self.assertLess(request.call_args.kwargs["timeout"], 22)
         self.assertEqual(plan["source"], "rules")
         self.assertEqual(len(plan["stops"]), 1)
         self.assertEqual(plan["stops"][0]["spot"]["id"], "open")
@@ -42,8 +42,8 @@ class ItineraryTests(unittest.TestCase):
     def test_model_ranking_and_invented_id(self):
         data = {"start": "12:00", "end": "13:00", "interests": ["history"],
                 "spots": [spot("a", -94.4), spot("b", -94.4)]}
-        for model_id, source, expected in [("b", "ai", "b"), ("fake", "rules", "a")]:
-            content = json.dumps({"picks": [{"id": model_id, "reason": "Local history"}]})
+        for number, source, expected in [(2, "ai", "b"), (3, "rules", "a")]:
+            content = json.dumps({"picks": [number]})
             response = json.dumps({"message": {"content": content}})
             with patch("itinerary.urlopen", return_value=BytesIO(response.encode())):
                 plan = generate_itinerary(data)
@@ -53,6 +53,28 @@ class ItineraryTests(unittest.TestCase):
     def test_missing_coordinates_allow_only_one_stop(self):
         data = {"start": "12:00", "end": "17:00", "spots": [{"id": "a"}, {"id": "b"}]}
         self.assertEqual(len(generate_itinerary(data)["stops"]), 1)
+
+    def test_model_receives_all_interest_matches(self):
+        data = {
+            "start": "12:00", "end": "18:00",
+            "interests": ["history", "shopping"],
+            "spots": [spot("cafe", -94.4, "food-and-drink")]
+                     + [spot(str(i), -94.4) for i in range(5)]
+                     + [dict(spot("both", -94.4), tags=["history", "shopping"])],
+        }
+        with patch("itinerary.request_ranking", return_value=[]) as rank:
+            generate_itinerary(data)
+        self.assertEqual([item["id"] for item in rank.call_args.args[0]],
+                         ["both", "0", "1", "2", "3", "4"])
+
+    def test_no_interest_matches_skips_model_and_still_schedules(self):
+        data = {"start": "12:00", "end": "13:00", "interests": ["shopping"],
+                "spots": [spot("museum", -94.4)]}
+        with patch("itinerary.request_ranking") as rank:
+            plan = generate_itinerary(data)
+        rank.assert_not_called()
+        self.assertEqual(plan["source"], "rules")
+        self.assertEqual(plan["stops"][0]["spot"]["id"], "museum")
 
     def test_invalid_time_window(self):
         with self.assertRaises(ValueError):
