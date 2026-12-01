@@ -44,7 +44,22 @@ module.exports = (db) => {
             res.json(await requestAi('themes', { spots: catalog }, 65000));
         } catch (err) {
             console.error('AI theme generator unavailable:', err.message);
-            res.status(503).json({ error: 'AI themes are unavailable.' });
+            const groups = new Map();
+            for (const { id, tags } of catalog) {
+                const spotTags = Array.isArray(tags)
+                    ? tags.filter(tag => typeof tag === 'string' && tag.trim()).map(tag => tag.trim())
+                    : [];
+                for (const tag of spotTags.length ? spotTags : [null]) {
+                    if (!groups.has(tag)) groups.set(tag, new Set());
+                    groups.get(tag).add(id);
+                }
+            }
+            const themes = Array.from(groups, ([tag, ids]) => ({
+                name: tag ?? 'Untagged spots',
+                description: tag === null ? 'Explore spots without tags.' : `Explore spots tagged ${tag}.`,
+                spotIds: [...ids],
+            }));
+            res.json({ source: 'tags', themes });
         }
     });
 

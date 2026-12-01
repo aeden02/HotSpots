@@ -20,7 +20,7 @@ module.exports = (db) => {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ start, end, interests, spots }),
-                signal: AbortSignal.timeout(12000),
+                signal: AbortSignal.timeout(22000),
             });
             const body = await response.json();
             if (response.status === 400) return res.status(400).json(body);

@@ -45,7 +45,7 @@ export const generateThemes = (city) => data(api.post('/ai/themes', { city }));
 
 //AI itinerary Gives up after 15 seconds so the page can fall back. 
 export const buildItinerary = ({ city, date, start, end, interests }) =>
-    data(api.post('/itinerary/build', { city, date, start, end, interests }, { timeout: 15000}));
+    data(api.post('/itinerary/build', { city, date, start, end, interests }, { timeout: 25000}));
 
 // reports
 export const reportSpot = (spotId, reason) => data(api.post('/report', { spotId, reason }));
