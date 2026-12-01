@@ -6,6 +6,8 @@ import { tagLabel } from '../utils/tags'
 export default function SpotDetailModal({ user, setUser }){
     const { spotId } = useParams()
     const navigate = useNavigate()
+    const location = useLocation()
+    const message = location.state?.message
     const dialogRef = useRef(null)
     const [spot, setSpot] = useState(null)
     const [status, setStatus] = useState('loading') // loading, ready, error, notfound
@@ -99,6 +101,7 @@ export default function SpotDetailModal({ user, setUser }){
 
                 {status === 'ready' && (
                     <article>
+                        {message && <p className="form-success" role="status">{message}</p>}
                         {spot.banner && (
                             <img src={spot.banner} alt={spot.title} className="modal-photo" />
 

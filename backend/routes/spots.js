@@ -2,6 +2,13 @@ const express = require('express');
 const { ObjectId } = require('mongodb');
 const crypto = require('crypto');
 const getOsmSpots = require('../tools/osmSpots');
+const { geocode, isCoordinate } = require('../tools/geocode');
+
+// Itineraries need coordinates: reject bad ones, and look them up from the address when missing.
+async function resolveCoordinates(lat, lng, address, city) {
+    if (lat === undefined && lng === undefined) return (await geocode(address, city)) ?? {};
+    return isCoordinate(lat, lng) ? { lat, lng } : null;
+}
 
 const SLUG_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
@@ -95,8 +102,10 @@ module.exports = (db) => {
         const cities = db.collection('cities');
         const city = await cities.findOne({ name: user.city });
         if (!city) return res.status(403).json({ error: 'Your city is not a registered city.' });
+        const coords = await resolveCoordinates(lat, lng, address, city.name);
+        if (!coords) return res.status(400).json({ error: 'lat and lng must be valid numbers.' });
         const id = makeSlug(title);
-        await db.collection('spots').insertOne({id,title,description,banner,category,address,lat,lng,tags,city: city.name,createdBy: user._id,ratings: [],reviews: [],events: []});
+        await db.collection('spots').insertOne({id,title,description,banner,category,address,...coords,tags,city: city.name,createdBy: user._id,ratings: [],reviews: [],events: []});
         await cities.updateOne({ _id: city._id }, { $push: { spots: id } });
         res.status(201).json({ message: 'Spot created.', id });
     });
@@ -120,6 +129,11 @@ module.exports = (db) => {
             return res.status(400).json({ error: 'Title cannot be empty.' });
         }
         if (!Object.keys(updates).length) return res.status(400).json({ error: 'Nothing to update.' });
+        if ('lat' in updates || 'lng' in updates || 'address' in updates) {
+            const coords = await resolveCoordinates(updates.lat, updates.lng, updates.address, spot.city);
+            if (!coords) return res.status(400).json({ error: 'lat and lng must be valid numbers.' });
+            Object.assign(updates, coords);
+        }
         await db.collection('spots').updateOne({ _id: spot._id }, { $set: updates });
         res.json({ message: 'Spot updated.', spot: { ...spot, ...updates } });
     });

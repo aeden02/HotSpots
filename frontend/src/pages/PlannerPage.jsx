@@ -25,6 +25,7 @@ export default function PlannerPage() {
     const [note, setNote] = useState('')
     const [error, setError] = useState('')
     const [building, setBuilding] = useState(false)
+    const [source, setSource] = useState('')
 
     function toggleInterest(tag){
         setInterests((current) =>
@@ -37,15 +38,22 @@ export default function PlannerPage() {
         setError('')
         setNote('')
         if (toMinutes(end) - toMinutes(start) < 180) {
-            setError('Pick a time window of 3 hours.')          //minute change to 2 hours. 
+            setError('Pick a time window of at least 3 hours.')         
             return
         }
         setBuilding(true)
         try{
             const plan = await buildItinerary({ city, date, start, end, interests })
             setStops(plan.stops)
+            setSource(plan.source)
         } catch (err) {
+            // 400 means request itself is wrong, show bckend msg instead of backup plan
+            if (err.response?.status === 400) {
+                setError(err.response.data?.error ?? 'Please check your times and interests.')
+                return
+            }
             console.error('AI planner failed, using rule-based plan: ', err)
+            setSource('') 
             try{
                 const spots = await getSpotsByCity(city)
                 setStops(buildRulePlan(spots, { start, end, interests }))
@@ -109,7 +117,15 @@ export default function PlannerPage() {
                 <button type="submit" disabled={building}>{building ? 'Building your day...' : 'Build my day'}</button>
             </form>
             
-             {note && <p className="form-error">{note}</p>}
+            {note && <p className="form-error">{note}</p>}
+
+            {stops?.length > 0 && source === 'ai' && (
+                <p className="mb-4 text-sm text-text-muted">Stops picked by AI based on your interests.</p>
+            )}
+
+            {stops?.length > 0 && source === 'rules' && (
+                <p className="mb-4 text-sm text-text-muted">Stops picked by match your interests.</p>
+            )}
 
             {stops && (stops.length === 0 ? (
                 <p className="status">No spots match those interests yet. Try picking different ones.</p>
@@ -119,6 +135,9 @@ export default function PlannerPage() {
                         <li key={stop.spot.id} className="flex gap-4 rounded-xl bg-white p-4 shadow-sm ring-1 ring-black/5">
                             <span className="w-40 shrink-0 font-semibold text-primary">
                                 {stop.time}{stop.endTime && ` – ${stop.endTime}`}
+                                {stop.travelMinutes > 0 && (
+                                    <span className="block text-xs font-normal text-text-muted">{stop.travelMinutes} min drive here</span>
+                                )}
                             </span>
                             <SpotImage spot={stop.spot} className="h-20 w-20 shrink-0 rounded-lg" />
                             <div>
