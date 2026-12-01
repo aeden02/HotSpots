@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { generateThemes, getCities, getSpotsByCity } from '../api/API'
+import { generateThemes, getCities, getRecommendedForYou, getSpotsByCity } from '../api/API'
 import SpotsMap from '../components/SpotsMap'
 import SpotImage from '../components/SpotImage'
+import RecommendedSpots from '../components/RecommendedSpots'
 import { tagLabel } from '../utils/tags'
 
-export default function HomePage() {
+export default function HomePage({ user }) {
   const [cities, setCities] = useState([])
   const [status, setStatus] = useState('loading') // 'loading' | 'ready' | 'error'
   const [selected, setSelected] = useState('')
@@ -14,6 +15,7 @@ export default function HomePage() {
   const [themeSource, setThemeSource] = useState('')
   const [activeTheme, setActiveTheme] = useState(null)
   const [hoveredId, setHoveredId] = useState(null)
+  const [forYou, setForYou] = useState(null)
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -49,6 +51,15 @@ export default function HomePage() {
       document.getElementById(`spot-${hoveredId}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth'})
     }
   }, [hoveredId])
+
+  useEffect(() => {
+    if (!user) return
+    let ignore = false
+    getRecommendedForYou()
+      .then((data) => { if (!ignore) setForYou(data.slice(0, 4)) })
+      .catch(() => { if (!ignore) setForYou(null) })
+    return () => { ignore = true }
+  }, [user])
   
   function handleSubmit(event) {
     event.preventDefault()
@@ -103,6 +114,21 @@ export default function HomePage() {
 
        </form>
       </div>
+
+      {user && forYou !== null && (
+        forYou.length > 0 ? (
+          <RecommendedSpots
+            title="Recommended for you"
+            spots={forYou}
+            wide
+            linkTo={(spot) => `/cities/${encodeURIComponent(spot.city)}/spots/${spot.id}`}
+          />
+        ) : (
+          <p className="text-center text-sm text-text-muted">
+            Bookmark or open a few spots, and we'll recommend more you might like.
+          </p>
+        )
+      )}
 
       <div className="w-full">
         <h2 className="mb-3 text-center text-xl font-semibold">Ideas for your day</h2>

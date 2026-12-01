@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react' 
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import { bookmarkSpot, getSpot, unbookmarkSpot } from '../api/API'
+import { bookmarkSpot, getSimilarSpots, getSpot, unbookmarkSpot } from '../api/API'
 import { tagLabel } from '../utils/tags'
+import RecommendedSpots from './RecommendedSpots'
 
 export default function SpotDetailModal({ user, setUser }){
     const { spotId } = useParams()
@@ -13,6 +14,7 @@ export default function SpotDetailModal({ user, setUser }){
     const [status, setStatus] = useState('loading') // loading, ready, error, notfound
     const [reloadKey, setReloadKey] = useState(0)
     const [bookmarkError, setBookmarkError] = useState('')
+    const [similar, setSimilar] = useState({ forId: null, spots: [] })
 
     //open modal when component first appears
     useEffect(()=>{
@@ -36,6 +38,17 @@ export default function SpotDetailModal({ user, setUser }){
     })
     return () => { ignore = true }}, [spotId, reloadKey])
 
+        // NEW (US 12): spots similar to this one. Hidden if the AI is unavailable.
+    useEffect(() => {
+        let ignore = false
+        getSimilarSpots(spotId)
+            .then((data) => { if (!ignore) setSimilar({ forId: spotId, spots: data.slice(0, 4) }) })
+            .catch(() => { if (!ignore) setSimilar({ forId: spotId, spots: [] }) })
+        return () => { ignore = true }
+    }, [spotId])
+
+    // only show results that belong to the spot on screen
+    const similarSpots = similar.forId === spotId ? similar.spots : []
     
 
     function close(){
@@ -151,6 +164,14 @@ export default function SpotDetailModal({ user, setUser }){
                                     </li>
                                 ))}
                             </ul>
+                        )}
+
+                        {similarSpots.length > 0 && (
+                        <RecommendedSpots
+                            title="Similar spots"
+                            spots={similarSpots}
+                            linkTo={(similarSpot) => `../spots/${similarSpot.id}${location.search}`}
+                        />
                         )}
 
                        
