@@ -22,7 +22,18 @@ vi.mock('../api/API', () => ({
 }))
 
 // Leaflet can't draw a real map in the test browser, so stand in fake map that says how many pins it got.
-vi.mock('../components/SpotsMap', () => ({ default: ({ spots }) => <p>{spots.length} pins</p> }))
+vi.mock('../components/SpotsMap', () => ({ 
+    default: ({ spots, onHover }) =>(
+        <div>
+            <p>{spots.length} pins</p> 
+            <button type="button" onMouseOver={() => onHover('cafe')}>pin cafe</button>
+        </div>
+    ), 
+ }))
+
+
+Element.prototype.scrollIntoView = vi.fn()
+
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -74,4 +85,15 @@ test('when themes fail, says so and still shows the spots', async () => {
 
   expect(await screen.findByText('No themes for this city yet.')).toBeTruthy()
   expect(screen.getByText('History Museum')).toBeTruthy()
+})
+
+test('hovering a pin highlights its spot in the list and scrolls to it', async () => {
+  renderHome()
+  await screen.findByText('Corner Cafe')
+
+  fireEvent.mouseOver(screen.getByRole('button', { name: 'pin cafe' }))
+
+  expect(screen.getByText('Corner Cafe').closest('a').className).toContain('ring-primary')
+  expect(screen.getByText('History Museum').closest('a').className).not.toContain('ring-primary')
+  expect(Element.prototype.scrollIntoView).toHaveBeenCalled()
 })
