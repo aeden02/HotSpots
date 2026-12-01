@@ -13,6 +13,7 @@ export default function HomePage() {
   const [themes, setThemes] = useState(null)
   const [themeSource, setThemeSource] = useState('')
   const [activeTheme, setActiveTheme] = useState(null)
+  const [hoveredId, setHoveredId] = useState(null)
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -43,6 +44,11 @@ export default function HomePage() {
     return () => { ignore = true }
   }, [selected])
 
+  useEffect(() => {
+    if (hoveredId) {
+      document.getElementById(`spot-${hoveredId}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth'})
+    }
+  }, [hoveredId])
   
   function handleSubmit(event) {
     event.preventDefault()
@@ -136,15 +142,17 @@ export default function HomePage() {
 
       <div className="grid w-full gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2">
-          <SpotsMap spots={shownSpots} />
+          <SpotsMap spots={shownSpots}  onHover={setHoveredId} />
         </div>
 
         <ul className="h-96 space-y-3 overflow-y-auto pr-1">
           {shownSpots.length === 0 && <li className="status">No spots in this city yet.</li>}
           {shownSpots.map((spot) => (
-            <li key={spot.id}>
+            <li key={spot.id} id={`spot-${spot.id}`}>
               <Link to={`/cities/${encodeURIComponent(spot.city)}/spots/${spot.id}`}
-                className="flex items-center gap-3 rounded-xl bg-white p-3 text-inherit no-underline shadow-sm ring-1 ring-black/5 hover:bg-primary-tint"
+                className={`flex items-center gap-3 rounded-xl bg-white p-3 text-inherit no-underline shadow-sm ring-1 ring-black/5 hover:bg-primary-tint ${
+                spot.id === hoveredId ? 'bg-primary-ting ring-2 ring-primary' : 'bg-white ring-1 ring-black/5'
+                }`} 
               >
                 <SpotImage spot={spot} className="h-14 w-14 shrink-0 rounded-lg" />
                 <div className="min-w-0">
