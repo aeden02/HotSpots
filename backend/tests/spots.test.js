@@ -256,6 +256,26 @@ describe('spots routes', () => {
             const res = await agent.post('/api/v1/spots/createSpot').send(body);
             expect(res.status).toBe(403);
         });
+
+        test('looks up coordinates from the address when lat/lng are missing', async () => {
+            await addCity();
+            const agent = await loginAs(ctx.app, await insertUser(ctx.db));
+            // geocode() first looks up the city's bounding box (cached), then the address, so each call
+            // needs its own Response (bodies can only be read once) and a boundingbox for the city lookup.
+            const fetchMock = jest.spyOn(global, 'fetch').mockImplementation(async () =>
+                new Response(JSON.stringify([{ lat: '35.1', lon: '-94.2', boundingbox: ['35', '35.5', '-94.5', '-94'] }]), { status: 200 }));
+            const res = await agent.post('/api/v1/spots/createSpot').send({ ...body, lat: undefined, lng: undefined });
+
+            expect(fetchMock.mock.calls.at(-1)[0]).toContain(encodeURIComponent('2 Main St, Fort Smith').replace(/%20/g, '+'));
+            expect(await ctx.db.collection('spots').findOne({ id: res.body.id })).toMatchObject({ lat: 35.1, lng: -94.2 });
+        });
+
+        test('returns 400 for invalid coordinates', async () => {
+            await addCity();
+            const agent = await loginAs(ctx.app, await insertUser(ctx.db));
+            const res = await agent.post('/api/v1/spots/createSpot').send({ ...body, lat: '35', lng: 500 });
+            expect(res.status).toBe(400);
+        });
     });
 
     describe('POST /spots/addReview', () => {
@@ -353,6 +373,7 @@ describe('spots routes', () => {
                 ['empty title', { slug: 'mine', title: '  ' }],
                 ['tags not an array', { slug: 'mine', tags: 'a' }],
                 ['nothing to change', { slug: 'mine' }],
+                ['invalid coordinates', { slug: 'mine', title: 'x', lat: 'north', lng: 1 }],
             ])('returns 400 for %s', async (_, body) => {
                 const res = await ownerAgent.patch('/api/v1/spots/updatePost').send(body);
                 expect(res.status).toBe(400);

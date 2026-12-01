@@ -17,7 +17,8 @@ VISIT_MINUTES = {
     "history": 60,
     "entertainment": 90,
 }
-MODEL_TIMEOUT = 4
+# A 3B model on CPU takes ~4-6s; keep this under the backend's 12s itinerary timeout.
+MODEL_TIMEOUT = 10
 Candidate = namedtuple("Candidate", "spot location duration windows matches")
 
 
