@@ -14,6 +14,9 @@ import logo from './assets/hotspots-mark-mono-white.svg'
 
 export default function App() {
   const [user, setUser] = useState(null) //null = no one signed in. 
+  const [homeCity, setHomeCity] = useState(null) //default city for new users and visitors.
+
+  const navCity = homeCity ?? user?.city ?? 'Fort Smith, AR' 
 
   useEffect(() => {
     getMe()
@@ -35,11 +38,11 @@ export default function App() {
 
         <nav aria-label="Main">
           <NavLink to="/" end className="nav-link">Home</NavLink>
-          <NavLink to={`/cities/${encodeURIComponent(user?.city ?? 'Fort Smith')}`} end className="nav-link">Listings</NavLink>
+          <NavLink to={`/cities/${encodeURIComponent(navCity)}`} end className="nav-link">Listings</NavLink>
          {user ? (
           <>
             <span className="nav-link">Signed in as {user.username}</span> 
-            <NavLink to={`/cities/${encodeURIComponent(user?.city ?? 'Fort Smith')}/plan`} className="nav-link">Plan my day</NavLink>
+            <NavLink to={`/cities/${encodeURIComponent(navCity)}/plan`} className="nav-link">Plan my day</NavLink>
             <NavLink to="/profile" className="nav-link">My Profile</NavLink>
             <NavLink to="/submit" className="nav-link">Submit a spot</NavLink>
             <button type="button" onClick={handleSignOut}>Sign out</button>
@@ -57,7 +60,7 @@ export default function App() {
      <div className="content"> 
       <main className="page">
         <Routes>
-          <Route path="/" element={<HomePage user={user} />} />
+          <Route path="/" element={<HomePage user={user} onCityChange={setHomeCity} />} />
           <Route path="/login" element={<LoginPage setUser={setUser} />} />
           <Route path="/register" element={<RegisterPage setUser={setUser} />} />
           <Route path="/submit" element={<SubmitSpotPage user={user} />} />

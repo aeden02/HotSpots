@@ -1,6 +1,6 @@
 import json
 import os
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 
 from experiment import load_word_vectors, search
 from itinerary import generate_itinerary
@@ -142,6 +142,6 @@ class RankHandler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     host = os.environ.get("HOST", "127.0.0.1")
     RankHandler.word_vectors = load_word_vectors()
-    with HTTPServer((host, 8000), RankHandler) as server:
+    with ThreadingHTTPServer((host, 8000), RankHandler) as server:
         print(f"Rank endpoint listening on http://{host}:8000/rank")
         server.serve_forever()

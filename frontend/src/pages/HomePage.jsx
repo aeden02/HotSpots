@@ -6,7 +6,7 @@ import SpotImage from '../components/SpotImage'
 import RecommendedSpots from '../components/RecommendedSpots'
 import { tagLabel } from '../utils/tags'
 
-export default function HomePage({ user }) {
+export default function HomePage({ user, onCityChange }) {
   const [cities, setCities] = useState([])
   const [status, setStatus] = useState('loading') // 'loading' | 'ready' | 'error'
   const [selected, setSelected] = useState('')
@@ -27,6 +27,10 @@ export default function HomePage({ user }) {
       })
       .catch(() => setStatus('error'))
   }, [])
+
+  useEffect(() => {
+    if (selected) onCityChange?.(selected)
+  }, [selected, onCityChange])
 
   //load citys spots for map and list
   useEffect(() => {
