@@ -132,7 +132,9 @@ export default function ProfilePage({ user }){
                                 ) : (
                                     <div className="flex items-start justify-between gap-4">
                                         <div>
-                                            <h3 className="font-semibold">{post.title}</h3>
+                                            <h3 className="font-semibold">
+                                                <Link to={`/cities/${encodeURIComponent(post.city)}/spots/${post.id}`}>{post.title}</Link>
+                                            </h3>
                                             <p className="text-sm text-text-muted">{post.description}</p>
                                         </div>
                                         <div className="flex shrink-0 gap-2">
