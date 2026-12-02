@@ -451,19 +451,29 @@ describe('spots routes', () => {
 
         const eventsOf = async (id) => (await ctx.db.collection('spots').findOne({ id })).events;
         const otherUser = () => insertUser(ctx.db, { username: 'bob', email: 'bob@example.com' });
-        const addEvent = (agent, body) => agent.post('/api/v1/spots/addEvent').send(body);
+        const START = '2026-12-05T19:00:00.000Z';
+        const END = '2026-12-05T21:30:00.000Z';
+        // Every event gets a valid start/end unless the test overrides them (undefined drops the field).
+        const addEvent = (agent, body) => agent.post('/api/v1/spots/addEvent').send({ start: START, end: END, ...body });
 
         describe('POST /spots/addEvent', () => {
             test('adds an event to the spot and returns it with the slug', async () => {
                 const res = await addEvent(ownerAgent, { slug: 'osm', title: ' Trivia Night ', description: ' Every Tuesday ' });
                 expect(res.status).toBe(201);
-                expect(res.body.event).toMatchObject({ slug: 'osm', title: 'Trivia Night', description: 'Every Tuesday', createdBy: owner._id.toString() });
+                expect(res.body.event).toMatchObject({ slug: 'osm', title: 'Trivia Night', description: 'Every Tuesday', start: START, end: END, createdBy: owner._id.toString() });
                 expect(res.body.event._id).toEqual(expect.any(String));
 
                 const events = await eventsOf('osm');
                 expect(events).toHaveLength(1);
-                expect(events[0]).toMatchObject({ title: 'Trivia Night', description: 'Every Tuesday', createdBy: owner._id });
+                expect(events[0]).toMatchObject({ title: 'Trivia Night', description: 'Every Tuesday', start: new Date(START), end: new Date(END), createdBy: owner._id });
                 expect(events[0]._id.toString()).toBe(res.body.event._id);
+            });
+
+            test('accepts date-times with a timezone offset and stores them as dates', async () => {
+                const res = await addEvent(ownerAgent, { slug: 'osm', title: 'Concert', start: '2026-12-05T13:00:00-06:00', end: '2026-12-05T15:00:00-06:00' });
+                expect(res.status).toBe(201);
+                expect(res.body.event).toMatchObject({ start: '2026-12-05T19:00:00.000Z', end: '2026-12-05T21:00:00.000Z' });
+                expect((await eventsOf('osm'))[0].start).toBeInstanceOf(Date);
             });
 
             test('defaults description to an empty string', async () => {
@@ -476,6 +486,57 @@ describe('spots routes', () => {
                 const res = await addEvent(ownerAgent, { slug: 'osm', title: 'Concert' });
                 expect(res.status).toBe(201);
                 expect(await eventsOf('osm')).toHaveLength(1);
+            });
+
+            describe('overlapping times', () => {
+                // Existing event: 12/13/26 3pm-7pm UTC.
+                const at = (hour) => `2026-12-13T${String(hour).padStart(2, '0')}:00:00Z`;
+                beforeEach(async () => {
+                    expect((await addEvent(ownerAgent, { slug: 'osm', title: 'Existing', start: at(15), end: at(19) })).status).toBe(201);
+                });
+
+                test.each([
+                    ['inside it', 16, 17],
+                    ['covering it', 14, 20],
+                    ['overlapping the start', 14, 16],
+                    ['overlapping the end', 18, 20],
+                    ['with the exact same times', 15, 19],
+                ])('returns 409 for an event %s', async (_, from, to) => {
+                    const res = await addEvent(ownerAgent, { slug: 'osm', title: 'Clash', start: at(from), end: at(to) });
+                    expect(res.status).toBe(409);
+                    expect((await eventsOf('osm')).map(e => e.title)).toEqual(['Existing']);
+                });
+
+                test.each([
+                    ['ending right as it starts', 13, 15],
+                    ['starting right as it ends', 19, 21],
+                    ['on another day', 39, 43],
+                ])('allows an event %s', async (_, from, to) => {
+                    const start = new Date(Date.parse(at(0)) + from * 3600e3).toISOString();
+                    const end = new Date(Date.parse(at(0)) + to * 3600e3).toISOString();
+                    expect((await addEvent(ownerAgent, { slug: 'osm', title: 'Fine', start, end })).status).toBe(201);
+                    expect(await eventsOf('osm')).toHaveLength(2);
+                });
+
+                test('allows the same time at a different spot', async () => {
+                    const res = await addEvent(ownerAgent, { slug: 'mine', title: 'Elsewhere', start: at(16), end: at(17) });
+                    expect(res.status).toBe(201);
+                });
+
+                test('allows the time again once the old event is deleted', async () => {
+                    const [existing] = await eventsOf('osm');
+                    await ownerAgent.delete(`/api/v1/spots/deleteEvent/osm/${existing._id}`);
+                    expect((await addEvent(ownerAgent, { slug: 'osm', title: 'Replacement', start: at(16), end: at(17) })).status).toBe(201);
+                });
+
+                test('only one of two simultaneous overlapping requests succeeds', async () => {
+                    const results = await Promise.all([
+                        addEvent(ownerAgent, { slug: 'mine', title: 'A', start: at(10), end: at(12) }),
+                        addEvent(ownerAgent, { slug: 'mine', title: 'B', start: at(11), end: at(13) }),
+                    ]);
+                    expect(results.map(r => r.status).sort()).toEqual([201, 409]);
+                    expect(await eventsOf('mine')).toHaveLength(1);
+                });
             });
 
             test('returns 401 when not logged in', async () => {
@@ -493,6 +554,12 @@ describe('spots routes', () => {
                 ['no title', { slug: 'osm' }],
                 ['blank title', { slug: 'osm', title: '  ' }],
                 ['non-string description', { slug: 'osm', title: 'Concert', description: 5 }],
+                ['no start', { slug: 'osm', title: 'Concert', start: undefined }],
+                ['no end', { slug: 'osm', title: 'Concert', end: undefined }],
+                ['invalid start', { slug: 'osm', title: 'Concert', start: 'tomorrow-ish' }],
+                ['non-string end', { slug: 'osm', title: 'Concert', end: 1765000000000 }],
+                ['end before start', { slug: 'osm', title: 'Concert', start: END, end: START }],
+                ['end equal to start', { slug: 'osm', title: 'Concert', end: START }],
             ])('returns 400 for %s', async (_, body) => {
                 const res = await addEvent(ownerAgent, body);
                 expect(res.status).toBe(400);
@@ -505,7 +572,7 @@ describe('spots routes', () => {
 
             test('lets the event creator delete it, leaving other events alone', async () => {
                 const first = (await addEvent(ownerAgent, { slug: 'osm', title: 'One' })).body.event;
-                await addEvent(ownerAgent, { slug: 'osm', title: 'Two' });
+                await addEvent(ownerAgent, { slug: 'osm', title: 'Two', start: END, end: '2026-12-05T23:00:00Z' });
                 const res = await del(ownerAgent, 'osm', first._id);
                 expect(res.status).toBe(200);
                 expect(res.body).toEqual({ message: 'Event deleted.' });
@@ -544,15 +611,23 @@ describe('spots routes', () => {
         describe('GET /spots/getAllEvents', () => {
             test('returns every event from every spot, each with its spot slug', async () => {
                 await addEvent(ownerAgent, { slug: 'mine', title: 'A', description: 'a' });
-                await addEvent(ownerAgent, { slug: 'mine', title: 'B' });
+                await addEvent(ownerAgent, { slug: 'mine', title: 'B', start: END, end: '2026-12-05T23:00:00Z' });
                 await addEvent(ownerAgent, { slug: 'osm', title: 'C' });
                 await ctx.db.collection('spots').insertOne(makeSpot({ id: 'old', city: 'Tulsa, OK', events: undefined }));
 
                 const res = await request(ctx.app).get('/api/v1/spots/getAllEvents');
                 expect(res.status).toBe(200);
                 expect(res.body.map(e => [e.slug, e.title]).sort()).toEqual([['mine', 'A'], ['mine', 'B'], ['osm', 'C']]);
-                expect(res.body.find(e => e.title === 'A')).toMatchObject({ description: 'a', createdBy: owner._id.toString(), _id: expect.any(String) });
+                expect(res.body.find(e => e.title === 'A')).toMatchObject({ description: 'a', start: START, end: END, createdBy: owner._id.toString(), _id: expect.any(String) });
                 expect(res.body[0]).not.toHaveProperty('id');
+            });
+
+            test('sorts events by start time, soonest first', async () => {
+                await addEvent(ownerAgent, { slug: 'mine', title: 'Late', start: '2026-12-09T18:00:00Z', end: '2026-12-09T20:00:00Z' });
+                await addEvent(ownerAgent, { slug: 'osm', title: 'Early', start: '2026-12-02T18:00:00Z', end: '2026-12-02T20:00:00Z' });
+                await addEvent(ownerAgent, { slug: 'mine', title: 'Middle', start: '2026-12-05T18:00:00Z', end: '2026-12-05T20:00:00Z' });
+                const res = await request(ctx.app).get('/api/v1/spots/getAllEvents');
+                expect(res.body.map(e => e.title)).toEqual(['Early', 'Middle', 'Late']);
             });
 
             test('returns an empty array when there are no events', async () => {
