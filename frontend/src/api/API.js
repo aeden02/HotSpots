@@ -33,6 +33,10 @@ export const getSpotsByCategory = ({ category, city }) => data(api.post('/spots/
 // Only the logged-in creator can edit/delete; pass just the fields you want to change.
 export const updatePost = (slug, changes) => data(api.patch('/spots/updatePost', { ...changes, slug }));
 export const deletePost = (slug) => data(api.delete(`/spots/deletePost/${enc(slug)}`));
+// events: each event from getAllEvents includes `slug` (its spot) and `_id` (pass to deleteEvent)
+export const addEvent = (slug, { title, description }) => data(api.post('/spots/addEvent', { slug, title, description }));
+export const deleteEvent = (slug, eventId) => data(api.delete(`/spots/deleteEvent/${enc(slug)}/${enc(eventId)}`));
+export const getAllEvents = () => data(api.get('/spots/getAllEvents'));
 
 // filter
 export const filterByCategory = ({ city, category }) => data(api.post('/filter/category', { city, category }));
