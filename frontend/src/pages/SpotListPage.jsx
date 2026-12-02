@@ -3,6 +3,7 @@ import { Link, Outlet, useParams, useSearchParams } from 'react-router'
 import { getSpotsByCity, rankSpots } from '../api/API'
 import SpotCard from '../components/SpotCard'
 import { TAGS } from '../utils/tags'
+import { eventStart, formatEventWhen, upcomingEvents } from '../utils/events'
 
 //spots per page
 const PAGE_SIZE = 12
@@ -45,6 +46,10 @@ export default function SpotListPage() {
         function retry(){
             setStatus('loading')
             setReloadKey((key)=> key + 1)
+        }
+
+         function updateSpot(changed){
+            setSpots((list) => list.map((spot) => (spot.id === changed.id ? changed : spot)))
         }
 
         //ask the ai, if down use keyword search and say so. 
@@ -108,14 +113,20 @@ export default function SpotListPage() {
         //only offer chips for tags that some spot in this city actually has
         const cityTags = TAGS.filter(({tag}) => spots.some((spot) => spot.tags?.includes(tag)))
 
+        //member-submitted spots first. 
+        const listed = results ?? [...spots].sort((a, b) => Boolean(b.createdBy) - Boolean(a.createdBy))
+
         //start from search results, then keep spots with any picked tag
-        const shown = (results ?? spots).filter((spot) =>
+        const shown = listed.filter((spot) =>
                 pickedTags.length === 0 || spot.tags?.some((tag) => pickedTags.includes(tag))
         )
 
         const pageCount = Math.max(1, Math.ceil(shown.length / PAGE_SIZE))
         const currentPage = Math.min(Math.max(page, 1), pageCount)
         const pageSpots = shown.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+        const cityEvents = spots
+            .flatMap((spot) => upcomingEvents(spot.events).map((item) => ({ ...item, spot })))
+            .sort((a, b) => eventStart(a) - eventStart(b))
 
         return (
             <section>
@@ -125,8 +136,24 @@ export default function SpotListPage() {
                     <p className="mt-2 text-text-muted">Local favorites shared by locals. </p>
                 </div>
 
-
-                {/*search box*/}
+                  {cityEvents.length > 0 && (
+                    <section className="mb-8" aria-label="Upcoming events">
+                        <h2 className="mb-3 text-xl font-semibold">Upcoming events in {city}</h2>
+                        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                            {cityEvents.slice(0, 6).map((item) => (
+                                <li key={item._id}>
+                                    <Link to={`spots/${item.spot.id}`}
+                                        className="block rounded-xl bg-white p-3 text-inherit no-underline ring-1 ring-black/5 hover:bg-primary-tint">
+                                        <p className="font-semibold">{item.title}</p>
+                                        <p className="text-sm text-primary">{formatEventWhen(item)} · {item.spot.title}</p>
+                                        {item.description && <p className="mt-1 line-clamp-2 text-sm text-text-muted">{item.description}</p>}
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    </section>
+                )}
+               
                 <form onSubmit={handleSearch} role="search" className="mb-4 flex gap-2">
                     <input
                         value={query}
@@ -194,7 +221,7 @@ export default function SpotListPage() {
                     </nav>
                 )}
 
-                <Outlet />
+                <Outlet context={{ updateSpot }} />
                 </section>
           
         )
