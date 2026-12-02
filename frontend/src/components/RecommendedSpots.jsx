@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import SpotImage from './SpotImage'
 import { tagLabel } from '../utils/tags'
+import { upcomingLabel } from '../utils/events'
 
 // A short list of spot cards, used for "Similar spots" and "Recommended for you" (US 12).
 export default function RecommendedSpots({ title, spots, linkTo, wide = false }) {
@@ -18,6 +19,7 @@ export default function RecommendedSpots({ title, spots, linkTo, wide = false })
                             <div className="min-w-0">
                                 <p className="truncate font-semibold">{spot.title}</p>
                                 {spot.tags?.length > 0 && <p className="text-sm text-text-muted">{tagLabel(spot.tags[0])}</p>}
+                                {upcomingLabel(spot.events) && <p className="text-sm font-medium text-primary">{upcomingLabel(spot.events)}</p>}
                             </div>
                         </Link>
                     </li>

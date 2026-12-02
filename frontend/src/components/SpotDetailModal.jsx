@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react' 
-import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
 import { bookmarkSpot, getSimilarSpots, getSpot, unbookmarkSpot } from '../api/API'
 import { tagLabel } from '../utils/tags'
 import RecommendedSpots from './RecommendedSpots'
+import SpotEvents from './SpotEvents'
 
 export default function SpotDetailModal({ user, setUser }){
     const { spotId } = useParams()
@@ -15,6 +16,7 @@ export default function SpotDetailModal({ user, setUser }){
     const [reloadKey, setReloadKey] = useState(0)
     const [bookmarkError, setBookmarkError] = useState('')
     const [similar, setSimilar] = useState({ forId: null, spots: [] })
+    const outlet = useOutletContext() 
 
     //open modal when component first appears
     useEffect(()=>{
@@ -38,7 +40,7 @@ export default function SpotDetailModal({ user, setUser }){
     })
     return () => { ignore = true }}, [spotId, reloadKey])
 
-        // NEW (US 12): spots similar to this one. Hidden if the AI is unavailable.
+    //spots similar to this one. Hidden if the AI is unavailable.
     useEffect(() => {
         let ignore = false
         getSimilarSpots(spotId)
@@ -53,6 +55,12 @@ export default function SpotDetailModal({ user, setUser }){
 
     function close(){
         navigate(`..${location.search}`)
+    }
+
+    function handleEventsChange(events) {
+        const updated = { ...spot, events }
+        setSpot(updated)
+        outlet?.updateSpot?.(updated)
     }
 
     function retry(){
@@ -165,6 +173,8 @@ export default function SpotDetailModal({ user, setUser }){
                                 ))}
                             </ul>
                         )}
+
+                        <SpotEvents spot={spot} user={user} onEventsChange={handleEventsChange} />  
 
                         {similarSpots.length > 0 && (
                         <RecommendedSpots

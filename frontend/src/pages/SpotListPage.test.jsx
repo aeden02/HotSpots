@@ -3,7 +3,7 @@ import { MemoryRouter, Routes, Route } from 'react-router'
 import { test, expect, vi } from 'vitest'
 import SpotListPage from './SpotListPage'
 import SpotDetailModal from '../components/SpotDetailModal'
-import { getSimilarSpots } from '../api/API'
+import { getSimilarSpots, getSpotsByCity } from '../api/API'
 
 // Fake API: 15 spots, so there are 2 pages. Spots 1-5 are history, 6-15 are outdoors.
 vi.mock('../api/API', () => {
@@ -92,4 +92,42 @@ test('the pop-up hides similar spots when the AI is down', async () => {
 
   await screen.findByRole('link', { name: 'History' }) // wait for the pop-up to load
   expect(screen.queryByText('Similar spots')).toBeNull()
+})
+
+test('shows upcoming events above the spots, and a badge on the spot card', async () => {
+  getSpotsByCity.mockResolvedValueOnce([
+    {
+      id: 'park', title: 'River Park', city: 'Fort Smith', description: 'A park.', tags: [], banner: null,
+      events: [
+               { _id: 'e1', title: 'Old Market', start: '2000-01-01T15:00:00.000Z', end: '2000-01-01T18:00:00.000Z' },
+               { _id: 'e2', title: 'Movie Night', start: '2099-07-05T01:00:00.000Z', end: '2099-07-05T03:00:00.000Z' },
+      ],
+    },
+  ])
+  renderAt('/cities/Fort%20Smith')
+
+  expect(await screen.findByText('Upcoming events in Fort Smith')).toBeTruthy()
+  expect(screen.getByText('Movie Night')).toBeTruthy()
+  expect(screen.queryByText('Old Market')).toBeNull() // past events are hidden
+  expect(screen.getByText('1 upcoming event')).toBeTruthy()
+})
+
+
+test('the events row is hidden when no spot has upcoming events', async () => {
+  renderAt('/cities/Fort%20Smith')
+  await screen.findByText('Page 1 of 2')
+  expect(screen.queryByText(/Upcoming events in/)).toBeNull()
+})
+
+test('member-submitted spots are listed before OpenStreetMap spots', async () => {
+  getSpotsByCity.mockResolvedValueOnce([
+    { id: 'osm-1', title: 'Imported Park', city: 'Fort Smith', description: 'A park.', tags: [], banner: null, createdBy: null },
+    { id: 'osm-2', title: 'Imported Museum', city: 'Fort Smith', description: 'A museum.', tags: [], banner: null, createdBy: null },
+    { id: 'mine', title: 'Local Favorite', city: 'Fort Smith', description: 'A cafe.', tags: [], banner: null, createdBy: 'user-1' },
+  ])
+  renderAt('/cities/Fort%20Smith')
+
+  await screen.findByText('Local Favorite')
+  const titles = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)
+  expect(titles).toEqual(['Local Favorite', 'Imported Park', 'Imported Museum'])
 })
