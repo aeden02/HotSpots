@@ -10,6 +10,13 @@ async function resolveCoordinates(lat, lng, address, city) {
     return isCoordinate(lat, lng) ? { lat, lng } : null;
 }
 
+// Accepts an ISO 8601 date-time string (e.g. "2026-12-05T19:00:00Z"); returns a Date or null.
+function parseDateTime(value) {
+    if (typeof value !== 'string' || !value.trim()) return null;
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date;
+}
+
 const SLUG_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
 function makeSlug(title) {
@@ -85,9 +92,19 @@ module.exports = (db) => {
         if (typeof slug !== 'string' || !slug.trim()) return res.status(400).json({ error: 'Spot slug is required.' });
         if (typeof title !== 'string' || !title.trim()) return res.status(400).json({ error: 'Event title is required.' });
         if (description !== undefined && typeof description !== 'string') return res.status(400).json({ error: 'Description must be a string.' });
-        const event = { _id: new ObjectId(), title: title.trim(), description: description?.trim() ?? '', createdBy: new ObjectId(req.session.userId), createdAt: new Date() };
-        const { matchedCount } = await db.collection('spots').updateOne({ id: slug }, { $push: { events: event } });
-        if (!matchedCount) return res.status(404).json({ error: 'Spot not found.' });
+        const start = parseDateTime(req.body.start);
+        const end = parseDateTime(req.body.end);
+        if (!start || !end) return res.status(400).json({ error: 'Start and end must be valid date-times.' });
+        if (end <= start) return res.status(400).json({ error: 'End must be after start.' });
+        const event = { _id: new ObjectId(), title: title.trim(), description: description?.trim() ?? '', start, end, createdBy: new ObjectId(req.session.userId), createdAt: new Date() };
+        // Only push if no existing event on this spot overlaps [start, end). Back-to-back events (one ends as the next starts) are fine.
+        // The check and the push are one atomic update, so two requests at once can't both slip in.
+        const overlap = { $elemMatch: { start: { $lt: end }, end: { $gt: start } } };
+        const { matchedCount } = await db.collection('spots').updateOne({ id: slug, events: { $not: overlap } }, { $push: { events: event } });
+        if (!matchedCount) {
+            if (!(await db.collection('spots').countDocuments({ id: slug }, { limit: 1 }))) return res.status(404).json({ error: 'Spot not found.' });
+            return res.status(409).json({ error: 'This spot already has an event during that time.' });
+        }
         res.status(201).json({ message: 'Event added.', event: { ...event, slug } });
     });
 
@@ -108,13 +125,14 @@ module.exports = (db) => {
         res.json({ message: 'Event deleted.' });
     });
 
-    // One aggregation on the server: skip spots without events, unwind, and tag each event with its spot slug.
+    // One aggregation on the server: skip spots without events, unwind, tag each event with its spot slug, soonest first.
     router.get('/getAllEvents', async (req, res) => {
         const events = await db.collection('spots').aggregate([
             { $match: { 'events.0': { $exists: true } } },
             { $project: { _id: 0, id: 1, events: 1 } },
             { $unwind: '$events' },
             { $replaceRoot: { newRoot: { $mergeObjects: ['$events', { slug: '$id' }] } } },
+            { $sort: { start: 1, _id: 1 } },
         ]).toArray();
         res.json(events);
     });
