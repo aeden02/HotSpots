@@ -6,11 +6,11 @@ const bcrypt = require('bcrypt');
 const { MongoClient } = require('mongodb');
 const { seedCity } = require('../routes/spots');
 
-const CITY = 'Fort Smith';
+const CITY = 'Fort Smith, AR';
 const DEMO_PASSWORD = process.env.DEMO_PASSWORD || 'HotSpots2026!';
 const DEMO_ACCOUNTS = [
     { username: 'demo', email: 'demo@hotspots.test', isAdmin: false },
-    { username: 'admin', email: 'admin@hotspots.test', isAdmin: true },
+    //{ username: 'admin', email: 'admin@hotspots.test', isAdmin: true }, - was not able to add admin acct b/c of time. 
 ];
 
 async function main() {
